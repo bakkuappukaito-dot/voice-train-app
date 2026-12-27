@@ -1,0 +1,1173 @@
+<!DOCTYPE html>
+<!--
+  声の学習（Voice Train）アプリ（スマホ用・単一ファイル）
+  使い方: このファイルを静的ホスティング（GitHub Pages等）に置いてスマホで開く。
+  ホーム画面に追加するとアプリのように使えます（Android: Chromeメニュー→「ホーム画面に追加」）。
+  APIキーはこの端末のブラウザ内（localStorage）にだけ保存され、RunPod以外へ送信されません。
+  サンプル音声はこの端末内（IndexedDB）に保存され、学習開始時のみRunPodへ送信されます。
+  学習済みの声はRunPod側（ネットワークボリューム）に保存されます。
+  本人の同意がある声だけを学習してください。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12121a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>声の学習 Voice Train</title>
+<style>
+:root{--bg:#12121a;--card:#1c1c28;--card2:#232333;--text:#f0f0f5;--muted:#9a9ab0;--accent:#e8436b;--accent2:#7c5cff;--ok:#3ecf8e;--warn:#ffb020;--err:#ff5c5c;--border:#33334a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:15px;line-height:1.5;padding-bottom:env(safe-area-inset-bottom)}
+header{position:sticky;top:0;z-index:10;background:rgba(18,18,26,.95);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);padding:10px 14px;display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;margin:0;flex:1}
+#balanceBox{text-align:right;font-size:13px}
+#balanceVal{font-size:17px;font-weight:700;color:var(--ok)}
+main{max-width:640px;margin:0 auto;padding:12px}
+section{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input[type=text],input[type=password],input[type=number],select,textarea{width:100%;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:11px;font-size:16px;font-family:inherit}
+textarea{min-height:64px;resize:vertical}
+button,.btnLink{background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:11px 16px;font-size:15px;cursor:pointer;font-family:inherit;text-align:center;text-decoration:none;display:inline-block}
+button:active,.btnLink:active{opacity:.75}
+button:disabled{opacity:.4;cursor:not-allowed}
+.btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;font-weight:700;font-size:17px;width:100%;padding:15px;color:#fff}
+.btn-danger{background:#4a1f28;border-color:#7a2b3a;color:#ff9db0}
+.btn-small{padding:7px 12px;font-size:13px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.note{font-size:12px;color:var(--muted)}
+details summary{cursor:pointer;font-size:14px;color:var(--muted);padding:4px 0}
+details.sectionDetails>summary{cursor:pointer;font-size:14px;color:var(--muted);letter-spacing:.05em;font-weight:700;padding:2px 0;list-style:none}
+details.sectionDetails>summary::-webkit-details-marker{display:none}
+details.sectionDetails>summary::after{content:" ▸";color:var(--muted)}
+details.sectionDetails[open]>summary::after{content:" ▾"}
+details.sectionDetails[open]>summary{margin-bottom:10px}
+.consent{border:1.5px solid var(--warn);background:#2e2410;border-radius:14px;padding:14px;margin-bottom:12px;font-size:14px}
+.consent strong{color:var(--warn)}
+.uploadBtn{display:block;text-align:center;background:var(--card2);border:1.5px dashed var(--border);border-radius:12px;padding:22px 10px;color:var(--muted);cursor:pointer;font-size:15px;margin:0}
+input[type=file]{display:none}
+audio{width:100%;margin-top:6px}
+.warnBox{display:none;background:#3a2a10;border:1.5px solid var(--warn);color:#ffd98a;border-radius:10px;padding:12px;font-size:13px;margin-top:10px;white-space:pre-wrap;word-break:break-word}
+.errorBox{display:none;background:#3a1a20;border:1px solid #7a2b3a;color:#ffb3c0;border-radius:10px;padding:12px;white-space:pre-wrap;word-break:break-all;font-size:13px;margin-top:10px;max-height:240px;overflow:auto}
+.progress{height:8px;background:var(--card2);border-radius:99px;overflow:hidden;margin:8px 0}
+.progress>div{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%;transition:width .5s}
+.stats{display:flex;gap:8px;text-align:center;margin-bottom:10px}
+.stats>div{flex:1;background:var(--card2);border-radius:10px;padding:8px 4px}
+.stats .v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.stats .k{font-size:11px;color:var(--muted)}
+.stepperRow{display:flex;align-items:center;gap:8px;margin:6px 0}
+.stepperRow .stepBtn{width:56px;height:48px;flex:0 0 auto;font-size:22px;padding:0;border-radius:10px}
+.stepperRow input[type=number]{flex:1;min-width:0;text-align:center;padding:11px 4px;font-variant-numeric:tabular-nums}
+.sampleItem,.voiceItem{border:1px solid var(--border);border-radius:12px;padding:10px;margin-top:10px;background:var(--card2)}
+.sampleItem .head,.voiceItem .head{display:flex;gap:8px;align-items:center}
+.sampleItem .t,.voiceItem .t{flex:1;min-width:0;font-weight:700;font-size:14px;word-break:break-all}
+.sampleItem .s,.voiceItem .s{font-size:12px;color:var(--muted);word-break:break-all}
+.sampleItem label{margin-top:8px}
+.voiceItem .actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.voiceItem .actions button,.voiceItem .actions .btnLink{flex:1;min-width:100px}
+.badge{flex:0 0 auto;border:1px solid var(--border);border-radius:99px;padding:2px 9px;font-size:12px;color:var(--muted)}
+.badge.ok{color:var(--ok);border-color:var(--ok)}
+.badge.warn{color:var(--warn);border-color:var(--warn)}
+.badge.err{color:var(--err);border-color:var(--err)}
+#trainStatusBox{display:none;margin-top:12px}
+#trainStatusText{font-weight:700}
+#trainResultBox{display:none;margin-top:12px;border:1px solid var(--ok);border-radius:12px;padding:12px;background:#12271d;font-size:13px;white-space:pre-wrap;word-break:break-word}
+</style>
+</head>
+<body>
+
+<div id="pwGate" style="position:fixed;inset:0;z-index:9999;background:#12121a;color:#f0f0f5;display:flex;align-items:center;justify-content:center;padding:20px">
+  <div style="width:100%;max-width:340px;background:#1c1c28;border:1px solid #33334a;border-radius:16px;padding:24px;text-align:center">
+    <div style="font-size:34px;margin-bottom:8px">🔒</div>
+    <h2 style="margin:0 0 6px;font-size:18px">声の学習</h2>
+    <p style="margin:0 0 16px;color:#9a9ab0;font-size:13px">パスワードを入力してください</p>
+    <input id="pwInput" type="password" autocomplete="current-password" placeholder="パスワード" style="width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #33334a;background:#232333;color:#f0f0f5;font-size:16px;text-align:center">
+    <button id="pwBtn" style="width:100%;margin-top:12px;padding:12px;border:0;border-radius:10px;background:#e8436b;color:#fff;font-size:16px;font-weight:700;cursor:pointer">開く</button>
+    <p id="pwErr" style="display:none;margin:12px 0 0;color:#ff5c5c;font-size:13px">パスワードが違います</p>
+  </div>
+</div>
+<script>
+(function(){
+  var HASH="daa6a5cc2ad18de55b8956f55eb80b840ce6d062aea2fbf4fa0adfc7f1beb8bb", KEY="voicetrain-unlocked";
+  var gate=document.getElementById("pwGate");
+  function unlocked(){ try{ return localStorage.getItem(KEY)===HASH; }catch(e){ return false; } }
+  function show(){ gate.style.display="flex"; var i=document.getElementById("pwInput"); if(i){ i.value=""; setTimeout(function(){i.focus();},50); } }
+  function hide(){ gate.style.display="none"; }
+  if(unlocked()) hide(); else show();
+  async function tryUnlock(){
+    var v=document.getElementById("pwInput").value;
+    var buf=await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v));
+    var hex=Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,"0");}).join("");
+    if(hex===HASH){ try{ localStorage.setItem(KEY,HASH); }catch(e){} document.getElementById("pwErr").style.display="none"; hide(); }
+    else { document.getElementById("pwErr").style.display="block"; }
+  }
+  document.getElementById("pwBtn").addEventListener("click",tryUnlock);
+  document.getElementById("pwInput").addEventListener("keydown",function(e){ if(e.key==="Enter") tryUnlock(); });
+  document.addEventListener("DOMContentLoaded",function(){
+    var b=document.getElementById("lockBtn");
+    if(b) b.addEventListener("click",function(){ try{ localStorage.removeItem(KEY); }catch(e){} show(); });
+  });
+})();
+</script>
+
+<header>
+  <h1>🎓 声の学習</h1>
+  <button class="btn-small" id="lockBtn" title="ロック" aria-label="ロック" style="padding:5px 9px">🔒</button>
+  <div id="balanceBox">
+    <div class="note">RunPod残高</div>
+    <div><span id="balanceVal">—</span> <button class="btn-small" id="balanceRefresh" style="padding:3px 9px" aria-label="残高を更新">↻</button></div>
+  </div>
+</header>
+<main>
+
+<div class="consent" role="note">
+  <strong>⚠ 本人の同意がある声だけを学習してください。</strong><br>
+  本人の同意を得ていない人の声を学習したり、生成した声をなりすまし・誤解を招く用途に使ったりしないでください。学習済みの声はRunPod側（ネットワークボリューム）に保存され、一覧取得・テスト生成のたびに参照されます。
+</div>
+
+<section>
+  <details id="settingsDetails">
+    <summary>⚙️ 設定（APIキーなど）</summary>
+    <label for="apiKey">RunPod APIキー</label>
+    <input type="password" id="apiKey" placeholder="rpa_..." autocomplete="off">
+    <p class="note">キーはこのスマホのブラウザ内（localStorage）にだけ保存されます。ホスティング先のサーバーには送られません。他のアプリとは保存場所が別なので、こちらにも入力が必要です。</p>
+    <label for="endpointId">メディア用エンドポイントID</label>
+    <input type="text" id="endpointId" value="icso28ihzb2oj6" placeholder="media-workerのエンドポイントID" autocomplete="off">
+    <p class="note">声学習・一覧・削除・テスト生成はすべてこのエンドポイント（media-worker）へ送ります。Wan動画生成用エンドポイントとは別です。</p>
+    <label for="jpyRate">為替レート（1ドル＝何円）</label>
+    <div class="row">
+      <input type="number" id="jpyRate" value="155" min="1" step="0.1">
+      <button class="btn-small" id="fxRefresh" style="flex:0 0 auto">↻ 自動取得</button>
+    </div>
+    <p class="note" id="fxInfo">為替レート取得中…</p>
+    <p class="note">残高は日本円を主表示し、ドルを小さく併記します。レートは起動時に自動取得し、手動で書き換えるとその値を使います。「自動取得」で自動に戻ります。</p>
+  </details>
+</section>
+
+<section>
+  <details class="sectionDetails" id="samplesDetails" open>
+    <summary>1. サンプル音声（複数追加）</summary>
+    <label class="uploadBtn" for="sampleInput">🎙 サンプル音声を選ぶ（複数選択OK・mp3 / wav / m4a）</label>
+    <input type="file" id="sampleInput" multiple>
+    <p class="note" id="sampleTotals">サンプル 0件</p>
+    <div class="warnBox" id="sampleWarn" role="alert"></div>
+    <div id="sampleList"></div>
+    <p class="note">1件あたり1〜30秒、合計30秒以上・10分以下にしてください。静かな環境で、単独の声だけがはっきり録れた音声がおすすめです。各サンプルの書き起こしは、実際に喋っている内容を聞こえた通りに正確に入力してください。サンプルと書き起こしはこの端末内（IndexedDB）にだけ保存され、再読み込み後も復元されます。学習開始時のみRunPodへ送信されます。</p>
+    <button class="btn-small btn-danger" id="clearSamplesBtn">サンプルを全部消す</button>
+  </details>
+</section>
+
+<section>
+  <details class="sectionDetails" id="trainDetails" open>
+    <summary>2. 学習する</summary>
+    <label for="voiceName">声の名前</label>
+    <input type="text" id="voiceName" placeholder="例：自分の声（空欄なら日時で自動命名）" autocomplete="off">
+    <label for="epochs">エポック数（多いほど学習時間が長くなり、過学習の恐れもあります）</label>
+    <div class="stepperRow">
+      <button type="button" class="stepBtn" id="epochsMinus" aria-label="エポック数を下げる">−</button>
+      <input type="number" id="epochs" min="1" max="50" step="1" value="8" inputmode="numeric">
+      <button type="button" class="stepBtn" id="epochsPlus" aria-label="エポック数を上げる">＋</button>
+    </div>
+    <button class="btn-primary" id="trainStartBtn" style="margin-top:10px">🎓 学習を開始する</button>
+    <p class="note" id="trainHint" style="text-align:center;margin:8px 0 0"></p>
+    <p class="note" style="text-align:center;margin:4px 0 0">学習は数十分かかることがあります。開始後は画面を閉じたり他のアプリに切り替えても大丈夫です（RunPod側で進みます）。戻ってくれば続きから確認できます。この画面を開いたまま2時間経つと自動キャンセルします。</p>
+    <div id="trainStatusBox">
+      <div id="trainStatusText">送信中…</div>
+      <div class="progress"><div id="trainProgressBar"></div></div>
+      <div class="stats">
+        <div><div class="v" id="trainElapsedVal">0:00</div><div class="k">経過</div></div>
+        <div><div class="v" id="trainRemainVal">—</div><div class="k">自動停止まで</div></div>
+      </div>
+      <button class="btn-danger" id="trainCancelBtn" style="width:100%">■ キャンセルする</button>
+    </div>
+    <div id="trainResultBox" role="status"></div>
+    <div class="errorBox" id="trainErrorBox" role="alert"></div>
+  </details>
+</section>
+
+<section>
+  <details class="sectionDetails" id="voicesDetails" open>
+    <summary>3. 学習済みの声（一覧・テスト生成・削除）</summary>
+    <button id="voiceListBtn" style="width:100%">↻ 学習済みの声の一覧を取得する</button>
+    <p class="note" id="voiceListInfo">一覧の取得・削除・テスト生成はそれぞれRunPodジョブとして実行され、少しだけ課金されます（ワーカー起動待ちで数分かかることもあります）。</p>
+    <div class="warnBox" id="voiceListWarn" role="alert"></div>
+    <div class="errorBox" id="voiceErrorBox" role="alert"></div>
+    <div id="voiceList"></div>
+  </details>
+</section>
+
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const LS = {
+  get(k, d){ try{ const v = localStorage.getItem("voicetrain_" + k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem("voicetrain_" + k, JSON.stringify(v)); }catch(e){} },
+  remove(k){ try{ localStorage.removeItem("voicetrain_" + k); }catch(e){} }
+};
+const DEFAULT_ENDPOINT = "icso28ihzb2oj6";
+const MIN_SAMPLE_SEC = 1, MAX_SAMPLE_SEC = 30;
+const MIN_TOTAL_SEC = 30, MAX_TOTAL_SEC = 600;
+const PAYLOAD_WARN_BYTES = 10 * 1024 * 1024; // 10MiB
+const TRAIN_AUTO_CANCEL_MIN = 120;
+
+// ---------- 為替・金額表示 ----------
+// 起動時に無料FX APIから自動取得。失敗時はキャッシュ→手動値(初期155)。
+// 手動で入力欄を書き換えると手動上書きモードになり、自動取得ボタンで戻る。
+let fxRate = 155, fxManual = false, lastBalance = null;
+function jpyRate(){ return (isFinite(fxRate) && fxRate > 0) ? fxRate : 155; }
+function fxTimeStr(ts){ return new Date(ts).toLocaleString("ja-JP", {month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}); }
+function applyFx(rate, source, ts){
+  fxRate = rate;
+  $("jpyRate").value = rate.toFixed(2);
+  const label = source === "auto" ? "自動取得" : source === "cache" ? "キャッシュ（取得失敗）" : "手動設定";
+  $("fxInfo").textContent = "1ドル = " + rate.toFixed(2) + "円（" + label + (ts ? "・" + fxTimeStr(ts) : "") + "）";
+  if (lastBalance !== null) renderBalance(lastBalance);
+}
+async function fetchFx(){
+  try{
+    const res = await fetch("https://open.er-api.com/v6/latest/USD");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    const rate = Number(data && data.rates && data.rates.JPY);
+    if (!isFinite(rate) || rate <= 0) throw new Error("JPYレートなし");
+    const ts = data.time_last_update_unix ? data.time_last_update_unix * 1000 : Date.now();
+    LS.set("fxCache", {rate: rate, ts: ts});
+    fxManual = false; LS.set("fxManual", false);
+    applyFx(rate, "auto", ts);
+    saveSettings();
+  }catch(e){
+    const cache = LS.get("fxCache", null);
+    if (cache && isFinite(cache.rate) && cache.rate > 0) applyFx(cache.rate, "cache", cache.ts);
+    else { const r = parseFloat($("jpyRate").value); applyFx(isFinite(r) && r > 0 ? r : 155, "manual", null); }
+  }
+}
+function initFx(){
+  fxManual = !!LS.get("fxManual", false);
+  const cache = LS.get("fxCache", null);
+  if (fxManual){
+    const r = parseFloat($("jpyRate").value);
+    applyFx(isFinite(r) && r > 0 ? r : 155, "manual", null);
+  }else if (cache && isFinite(cache.rate) && cache.rate > 0){
+    applyFx(cache.rate, "cache", cache.ts); // まずキャッシュで表示し、裏で更新
+    fetchFx();
+  }else fetchFx();
+}
+function fmtJPY(usd){
+  const yen = usd * jpyRate();
+  const v = Math.abs(yen) < 100 ? yen.toFixed(1) : Math.round(yen).toLocaleString("ja-JP");
+  return "¥" + v;
+}
+function fmtUSD(usd){ return "$" + usd.toFixed(usd < 1 ? 4 : 2); }
+function fmtBytes(n){
+  if (!isFinite(n) || n === null || n === undefined) return "—";
+  if (n < 1024) return n + " B";
+  if (n < 1024**2) return (n/1024).toFixed(1) + " KB";
+  if (n < 1024**3) return (n/1024**2).toFixed(1) + " MB";
+  return (n/1024**3).toFixed(2) + " GB";
+}
+function fmtTime(sec){
+  sec = Math.max(0, Math.floor(sec));
+  return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+}
+function fmtDurationJa(sec){
+  if (!isFinite(sec) || sec === null || sec === undefined) return "長さ不明";
+  sec = Math.round(sec);
+  if (sec < 60) return sec + "秒";
+  return Math.floor(sec / 60) + "分" + (sec % 60 ? (sec % 60) + "秒" : "");
+}
+function fmtDateTime(v){
+  if (v === null || v === undefined || v === "") return "";
+  let d = null;
+  if (typeof v === "number") d = new Date(v < 1e12 ? v * 1000 : v);
+  else { const n = Number(v); d = isFinite(n) && String(v).trim() !== "" && /^[0-9.]+$/.test(String(v).trim()) ? new Date(n < 1e12 ? n * 1000 : n) : new Date(v); }
+  return d && isFinite(d.getTime()) ? d.toLocaleString("ja-JP") : String(v);
+}
+
+// ---------- 設定の保存・復元 ----------
+const SETTING_IDS = ["apiKey","endpointId","jpyRate","voiceName","epochs"];
+function saveSettings(){
+  const s = {};
+  SETTING_IDS.forEach(id => { s[id] = $(id).value; });
+  LS.set("settings", s);
+}
+function loadSettings(){
+  const s = LS.get("settings", {});
+  SETTING_IDS.forEach(id => { if (s[id] !== undefined) $(id).value = s[id]; });
+  if (!$("endpointId").value.trim()) $("endpointId").value = DEFAULT_ENDPOINT;
+  if (!$("apiKey").value) $("settingsDetails").open = true;
+}
+SETTING_IDS.forEach(id => $(id).addEventListener("change", saveSettings));
+$("apiKey").addEventListener("input", () => { saveSettings(); updateTrainHint(); resumeActiveJob(); });
+$("endpointId").addEventListener("input", updateTrainHint);
+$("jpyRate").addEventListener("change", () => { // 手動上書き
+  const r = parseFloat($("jpyRate").value);
+  if (isFinite(r) && r > 0){ fxManual = true; LS.set("fxManual", true); applyFx(r, "manual", null); }
+});
+$("fxRefresh").addEventListener("click", () => { $("fxInfo").textContent = "為替レート取得中…"; fetchFx(); });
+
+// セクション開閉状態の保存・復元
+["samplesDetails","trainDetails","voicesDetails"].forEach(id => {
+  const saved = LS.get("sectionOpen", {});
+  if (saved[id] !== undefined) $(id).open = !!saved[id];
+  $(id).addEventListener("toggle", () => {
+    const cur = LS.get("sectionOpen", {});
+    cur[id] = $(id).open;
+    LS.set("sectionOpen", cur);
+  });
+});
+
+// ---------- RunPod API ----------
+function rpHeaders(){ return { "Content-Type":"application/json", "Authorization":"Bearer " + $("apiKey").value.trim() }; }
+function endpointId(){ return $("endpointId").value.trim() || DEFAULT_ENDPOINT; }
+function jobUrl(path, endpoint){
+  return "https://api.runpod.ai/v2/" + encodeURIComponent(endpoint || endpointId()) + path;
+}
+async function fetchJson(url, options){
+  const res = await fetch(url, options);
+  const text = await res.text();
+  let data = null;
+  try{ data = text ? JSON.parse(text) : null; }catch(e){ /* JSONでない応答 */ }
+  return { ok: res.ok, status: res.status, data: data, text: text };
+}
+function renderBalance(bal){
+  $("balanceVal").innerHTML = fmtJPY(bal) + ' <span class="note">' + fmtUSD(bal) + "</span>";
+}
+async function fetchBalance(){
+  if (!$("apiKey").value.trim()){ $("balanceVal").textContent = "キー未設定"; return null; }
+  try{
+    const r = await fetchJson("https://api.runpod.io/v2/billing/balance", { headers: rpHeaders() });
+    if (!r.ok || !r.data) throw new Error("HTTP " + r.status);
+    const bal = Number(r.data.balanceAmount);
+    if (!isFinite(bal)) throw new Error("残高の形式が不明です");
+    lastBalance = bal;
+    renderBalance(bal);
+    return bal;
+  }catch(e){
+    $("balanceVal").textContent = "取得失敗";
+    return null;
+  }
+}
+$("balanceRefresh").addEventListener("click", fetchBalance);
+
+function requireApiKey(){
+  if ($("apiKey").value.trim()) return true;
+  alert("RunPod APIキーを設定してください");
+  $("settingsDetails").open = true;
+  $("settingsDetails").scrollIntoView({ behavior: "smooth" });
+  return false;
+}
+
+// 汎用ジョブ実行（一覧・削除・テスト生成用）。handle に jobId / cancelled を持たせ、
+// 呼び出し側からキャンセルできるようにする。完了時は output を返す。
+async function runJob(input, opts){
+  opts = opts || {};
+  const timeoutMs = opts.timeoutMs || 5 * 60 * 1000;
+  const handle = opts.handle || {};
+  const endpoint = endpointId();
+  const start = Date.now();
+  const r = await fetchJson(jobUrl("/run", endpoint),
+    { method: "POST", headers: rpHeaders(), body: JSON.stringify({ input: input }) });
+  if (!r.ok || !r.data || !r.data.id)
+    throw new Error("送信失敗（HTTP " + r.status + "）: " + (r.text || "").slice(0, 500));
+  handle.jobId = r.data.id;
+  handle.endpoint = endpoint;
+  if (handle.cancelled){ await cancelJob(handle); throw new Error("キャンセルしました"); }
+  while (true){
+    if (handle.cancelled){ await cancelJob(handle); throw new Error("キャンセルしました"); }
+    if (Date.now() - start > timeoutMs){
+      await cancelJob(handle);
+      throw new Error("時間切れ（" + Math.round(timeoutMs / 60000) + "分）のためジョブをキャンセルしました");
+    }
+    await new Promise(res => setTimeout(res, 2500));
+    let data = null;
+    try{
+      const sr = await fetchJson(jobUrl("/status/" + handle.jobId, endpoint), { headers: rpHeaders() });
+      data = sr.data;
+    }catch(e){ continue; } // 一時的な通信エラーは次のポーリングで回復を試みる
+    if (!data) continue;
+    const st = data.status;
+    if (opts.onStatus) opts.onStatus(st, (Date.now() - start) / 1000);
+    if (st === "COMPLETED"){
+      const out = data.output || {};
+      if (out && out.error) throw new Error(String(out.error));
+      return out;
+    }
+    if (st === "FAILED" || st === "CANCELLED" || st === "TIMED_OUT")
+      throw new Error("ジョブが終了しました（" + st + "）" + (data.error ? ": " + data.error : ""));
+  }
+}
+async function cancelJob(handle){
+  if (!handle || !handle.jobId) return;
+  try{ await fetch(jobUrl("/cancel/" + handle.jobId, handle.endpoint), { method: "POST", headers: rpHeaders() }); }catch(e){}
+}
+
+function blobToBase64(blob){
+  return blob.arrayBuffer().then(buf => {
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000)
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  });
+}
+function base64ToBlob(b64, type){
+  let s = String(b64 || "").replace(/\s/g, "");
+  const comma = s.indexOf(",");
+  if (s.startsWith("data:") && comma >= 0) s = s.slice(comma + 1);
+  const parts = [], CHUNK = 1 << 18; // 4の倍数にしてatobの境界を壊さない
+  for (let i = 0; i < s.length; i += CHUNK){
+    const bin = atob(s.slice(i, i + CHUNK));
+    const bytes = new Uint8Array(bin.length);
+    for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+    parts.push(bytes);
+  }
+  return new Blob(parts, { type: type || "application/octet-stream" });
+}
+function audioDuration(blob){
+  return new Promise(resolve => {
+    const a = document.createElement("audio");
+    const url = URL.createObjectURL(blob);
+    let settled = false;
+    const done = v => { if (settled) return; settled = true; URL.revokeObjectURL(url); resolve(v); };
+    const timer = setTimeout(() => done(null), 10000);
+    a.onloadedmetadata = () => {
+      if (isFinite(a.duration)) { clearTimeout(timer); done(a.duration); return; }
+      // webm等で duration が Infinity の場合は末尾へシークして確定させる
+      a.ontimeupdate = () => { a.ontimeupdate = null; clearTimeout(timer); done(isFinite(a.duration) ? a.duration : null); };
+      try{ a.currentTime = 1e7; }catch(e){ clearTimeout(timer); done(null); }
+    };
+    a.onerror = () => { clearTimeout(timer); done(null); };
+    a.src = url;
+  });
+}
+
+// ---------- IndexedDB（サンプル音声） ----------
+const IDB_NAME = "voice-train-app", IDB_SAMPLES = "samples";
+let idbPromise = null;
+function idbOpen(){
+  if (!window.indexedDB) return Promise.reject(new Error("IndexedDBが使えません"));
+  if (idbPromise) return idbPromise;
+  idbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_SAMPLES))
+        db.createObjectStore(IDB_SAMPLES, { keyPath: "id" });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => { idbPromise = null; reject(req.error || new Error("IndexedDBを開けませんでした")); };
+    req.onblocked = () => { idbPromise = null; reject(new Error("IndexedDBが他のタブにブロックされています")); };
+  });
+  return idbPromise;
+}
+function idbTx(mode, fn){
+  return idbOpen().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_SAMPLES, mode);
+    const store = tx.objectStore(IDB_SAMPLES);
+    let result, hasValue = false;
+    try{ result = fn(store); }catch(e){ reject(e); return; }
+    tx.oncomplete = () => resolve(hasValue ? result._value : undefined);
+    tx.onerror = () => reject(tx.error || new Error("IndexedDB操作に失敗しました"));
+    tx.onabort = () => reject(tx.error || new Error("IndexedDB操作が中断されました"));
+    if (result && typeof result === "object" && "onsuccess" in result){
+      result.onsuccess = () => { hasValue = true; result._value = result.result; };
+      result.onerror = () => reject(result.error);
+    }
+  }));
+}
+const samplePut = rec => idbTx("readwrite", s => s.put(rec));
+const sampleDelete = id => idbTx("readwrite", s => s.delete(id));
+const sampleClearAll = () => idbTx("readwrite", s => s.clear());
+const sampleGetAll = () => idbTx("readonly", s => s.getAll());
+
+// ---------- サンプル音声 ----------
+let samples = []; // {id, blob, name, duration, text, url, createdAt}
+let sampleSeq = 0;
+
+function sampleTotals(){
+  let duration = 0, bytes = 0, unknown = 0;
+  samples.forEach(c => {
+    bytes += c.blob.size;
+    if (isFinite(c.duration) && c.duration) duration += c.duration; else unknown++;
+  });
+  // 送信サイズ見積もり: base64化した音声 + 書き起こし + JSONの骨組み
+  let payload = 256;
+  samples.forEach(c => {
+    payload += 4 * Math.ceil(c.blob.size / 3);
+    payload += new TextEncoder().encode(c.text || "").length + 64;
+  });
+  return { count: samples.length, duration: duration, bytes: bytes, unknown: unknown, payload: payload };
+}
+function sampleProblems(){
+  const t = sampleTotals();
+  const problems = [];
+  samples.forEach((c, i) => {
+    if (isFinite(c.duration) && c.duration){
+      if (c.duration < MIN_SAMPLE_SEC) problems.push("サンプル " + (i + 1) + " が1秒未満です（" + c.duration.toFixed(1) + "秒）。1〜30秒の音声にしてください");
+      else if (c.duration > MAX_SAMPLE_SEC) problems.push("サンプル " + (i + 1) + " が30秒を超えています（" + fmtDurationJa(c.duration) + "）。30秒以下に分割してください");
+    }
+    if (!c.text.trim()) problems.push("サンプル " + (i + 1) + " の書き起こしが未入力です");
+  });
+  if (t.count && t.duration < MIN_TOTAL_SEC && !t.unknown)
+    problems.push("合計が約" + fmtDurationJa(t.duration) + "で、30秒未満です。サンプルを追加してください");
+  if (t.duration > MAX_TOTAL_SEC)
+    problems.push("合計が約" + fmtDurationJa(t.duration) + "で、10分を超えています。サンプルを減らしてください");
+  return problems;
+}
+function updateSampleInfo(){
+  const t = sampleTotals();
+  $("sampleTotals").textContent = t.count
+    ? "サンプル " + t.count + "件 ／ 合計 約" + fmtDurationJa(t.duration) +
+      "（30秒以上・10分以下）／ ファイル合計 " + fmtBytes(t.bytes) +
+      " ／ 送信サイズ 約" + fmtBytes(t.payload) + "（base64込み）"
+    : "サンプル 0件（合計30秒以上・10分以下、各1〜30秒）";
+  const warns = sampleProblems();
+  if (t.unknown) warns.push("長さを取得できないサンプルが" + t.unknown + "件あります（壊れたファイルだと学習に失敗します）");
+  if (t.payload > PAYLOAD_WARN_BYTES)
+    warns.push("⚠ 送信サイズが約" + fmtBytes(t.payload) + "で10MiBを超えています。送信に失敗したり、モバイル回線で時間と通信量がかかったりする可能性があります。短い・小さい音声（mp3等）にすると軽くなります");
+  const box = $("sampleWarn");
+  box.style.display = warns.length ? "block" : "none";
+  box.textContent = warns.join("\n");
+  updateTrainHint();
+}
+function updateTrainHint(){
+  const el = $("trainHint");
+  if (trainJob || trainSubmitting){ el.textContent = ""; return; }
+  if (!$("apiKey").value.trim()){ el.textContent = "⚙️設定でRunPod APIキーを入力してください。"; return; }
+  const t = sampleTotals();
+  if (!t.count){ el.textContent = "サンプル音声を追加してください。"; return; }
+  const problems = sampleProblems();
+  el.textContent = problems.length
+    ? "⚠ " + problems[0] + (problems.length > 1 ? "（ほか" + (problems.length - 1) + "件）" : "")
+    : "サンプル " + t.count + "件・合計約" + fmtDurationJa(t.duration) + "・送信サイズ約" + fmtBytes(t.payload) + " で学習できます。";
+}
+
+const persistTimers = {};
+function persistSample(c){
+  clearTimeout(persistTimers[c.id]);
+  persistTimers[c.id] = setTimeout(() => {
+    samplePut({ id: c.id, blob: c.blob, name: c.name, duration: c.duration,
+      text: c.text, createdAt: c.createdAt }).catch(() => {});
+  }, 400);
+}
+function renderSamples(){
+  const wrap = $("sampleList");
+  wrap.innerHTML = "";
+  samples.forEach((clip, idx) => {
+    const div = document.createElement("div");
+    div.className = "sampleItem";
+    const head = document.createElement("div"); head.className = "head";
+    const title = document.createElement("span"); title.className = "t";
+    title.textContent = "サンプル " + (idx + 1);
+    const badge = document.createElement("span");
+    if (isFinite(clip.duration) && clip.duration){
+      const ok = clip.duration >= MIN_SAMPLE_SEC && clip.duration <= MAX_SAMPLE_SEC;
+      badge.className = "badge " + (ok ? "ok" : "err");
+      badge.textContent = clip.duration.toFixed(1) + "秒";
+    }else{
+      badge.className = "badge warn";
+      badge.textContent = "長さ不明";
+    }
+    const removeBtn = document.createElement("button");
+    removeBtn.className = "btn-small btn-danger"; removeBtn.textContent = "削除";
+    removeBtn.addEventListener("click", async () => {
+      if (!confirm("サンプル " + (idx + 1) + "（" + clip.name + "）を削除しますか？")) return;
+      if (clip.url) URL.revokeObjectURL(clip.url);
+      samples = samples.filter(c => c.id !== clip.id);
+      try{ await sampleDelete(clip.id); }catch(e){}
+      renderSamples();
+    });
+    head.appendChild(title); head.appendChild(badge); head.appendChild(removeBtn);
+    div.appendChild(head);
+
+    const info = document.createElement("p"); info.className = "s";
+    info.textContent = clip.name + "（" + fmtBytes(clip.blob.size) + "）";
+    div.appendChild(info);
+
+    const player = document.createElement("audio");
+    player.controls = true;
+    player.preload = "metadata";
+    if (!clip.url) clip.url = URL.createObjectURL(clip.blob);
+    player.src = clip.url;
+    div.appendChild(player);
+
+    const textLabel = document.createElement("label");
+    textLabel.textContent = "この音声の書き起こし（実際に喋っている内容を正確に）";
+    div.appendChild(textLabel);
+    const textarea = document.createElement("textarea");
+    textarea.placeholder = "例：こんにちは、今日はいい天気ですね。";
+    textarea.value = clip.text || "";
+    textarea.addEventListener("input", () => {
+      clip.text = textarea.value;
+      persistSample(clip);
+      updateSampleInfo();
+    });
+    div.appendChild(textarea);
+
+    wrap.appendChild(div);
+  });
+  updateSampleInfo();
+}
+async function addSampleFiles(fileList){
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  for (const file of files){
+    const duration = await audioDuration(file);
+    const clip = {
+      id: "s-" + Date.now() + "-" + (++sampleSeq) + "-" + Math.random().toString(36).slice(2, 8),
+      blob: file, name: file.name, duration: duration, text: "",
+      url: null, createdAt: Date.now()
+    };
+    samples.push(clip);
+    try{
+      await samplePut({ id: clip.id, blob: clip.blob, name: clip.name,
+        duration: clip.duration, text: clip.text, createdAt: clip.createdAt });
+    }catch(e){
+      alert("サンプルの端末内保存に失敗しました（空き容量不足の可能性があります）。この画面を開いている間は使えますが、再読み込みで消えます。");
+    }
+  }
+  renderSamples();
+}
+$("sampleInput").addEventListener("change", async e => {
+  await addSampleFiles(e.target.files);
+  e.target.value = ""; // 同じファイルを続けて選べるようにする
+});
+$("clearSamplesBtn").addEventListener("click", async () => {
+  if (!samples.length) return;
+  if (!confirm("サンプル " + samples.length + "件と書き起こしを全部消しますか？元に戻せません。")) return;
+  samples.forEach(c => { if (c.url) URL.revokeObjectURL(c.url); });
+  samples = [];
+  try{ await sampleClearAll(); }catch(e){}
+  renderSamples();
+});
+async function restoreSamples(){
+  try{
+    const recs = await sampleGetAll();
+    samples = (recs || []).filter(r => r && r.blob)
+      .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+      .map(r => ({ id: r.id, blob: r.blob, name: r.name || "サンプル音声",
+        duration: r.duration, text: r.text || "", url: null, createdAt: r.createdAt || 0 }));
+  }catch(e){
+    samples = [];
+    $("sampleTotals").textContent = "⚠ 保存済みサンプルを読み込めませんでした（IndexedDBが使えない可能性があります）。";
+  }
+  renderSamples();
+}
+
+// ---------- エポック数ステッパー（スライダーは誤タップしやすいため使わない） ----------
+function epochsValue(){
+  const n = Math.round(Number($("epochs").value));
+  return isFinite(n) ? Math.min(50, Math.max(1, n)) : 8;
+}
+function setEpochs(n){
+  $("epochs").value = Math.min(50, Math.max(1, Math.round(n) || 8));
+  saveSettings();
+}
+$("epochsMinus").addEventListener("click", () => setEpochs(epochsValue() - 1));
+$("epochsPlus").addEventListener("click", () => setEpochs(epochsValue() + 1));
+$("epochs").addEventListener("change", () => setEpochs(epochsValue()));
+
+// ---------- 学習ジョブ ----------
+let trainJob = null, trainJobEndpoint = null, trainPollTimer = null, trainTickTimer = null;
+let trainJobStart = 0, trainSubmitting = false, trainCancelRequested = false;
+let trainPollInFlight = false, trainDeadlineCheckDone = true;
+let wakeLock = null;
+async function acquireWakeLock(){
+  try{ if (navigator.wakeLock && !wakeLock) wakeLock = await navigator.wakeLock.request("screen"); }catch(e){}
+}
+function releaseWakeLock(){
+  try{ if (wakeLock) wakeLock.release(); }catch(e){}
+  wakeLock = null;
+}
+function beep(){
+  try{
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.frequency.value = 880; gain.gain.value = 0.08;
+    osc.start(); osc.stop(ctx.currentTime + 0.25);
+  }catch(e){}
+}
+function showTrainError(msg){
+  const box = $("trainErrorBox");
+  box.style.display = msg ? "block" : "none";
+  box.textContent = msg || "";
+}
+function saveActiveJob(meta){
+  if (!trainJob) return;
+  LS.set("activeJob", Object.assign({
+    jobId: trainJob,
+    endpoint: trainJobEndpoint || endpointId(),
+    startTime: trainJobStart,
+    autoCancelMinutes: TRAIN_AUTO_CANCEL_MIN
+  }, meta || {}));
+}
+function clearActiveJob(){ LS.remove("activeJob"); }
+function startTrainTimers(){
+  clearInterval(trainTickTimer);
+  const tick = () => {
+    const elapsed = (Date.now() - trainJobStart) / 1000;
+    const limit = TRAIN_AUTO_CANCEL_MIN * 60;
+    $("trainElapsedVal").textContent = fmtTime(elapsed);
+    $("trainRemainVal").textContent = fmtTime(limit - elapsed);
+    $("trainProgressBar").style.width = Math.min(95, 5 + elapsed / limit * 90) + "%";
+    if (elapsed >= limit && trainJob && trainDeadlineCheckDone){
+      $("trainStatusText").textContent = "⏰ 自動キャンセル中（2時間に到達）…";
+      cancelTrainJob(true);
+    }
+  };
+  tick();
+  trainTickTimer = setInterval(tick, 1000);
+}
+function endTrainJobUI(clearSaved){
+  trainJob = null;
+  trainSubmitting = false; trainCancelRequested = false;
+  if (clearSaved !== false) clearActiveJob();
+  releaseWakeLock();
+  clearTimeout(trainPollTimer); clearInterval(trainTickTimer);
+  $("trainStartBtn").disabled = false;
+  $("trainStatusBox").style.display = "none";
+  updateTrainHint();
+}
+async function cancelTrainJob(auto){
+  if (!trainJob){
+    if (trainSubmitting){ // 送信直後でジョブID未取得: 取得でき次第キャンセルする
+      trainCancelRequested = true;
+      $("trainStatusText").textContent = "キャンセル中…";
+    }
+    return;
+  }
+  const handle = { jobId: trainJob, endpoint: trainJobEndpoint };
+  endTrainJobUI();
+  await cancelJob(handle);
+  showTrainError(auto
+    ? "⏰ 2時間に達したため学習を自動キャンセルしました。課金を止めています。"
+    : "学習をキャンセルしました。");
+  fetchBalance();
+}
+$("trainCancelBtn").addEventListener("click", () => cancelTrainJob(false));
+
+async function startTraining(){
+  if (trainJob || trainSubmitting){ alert("声を学習中です"); return; }
+  if (!requireApiKey()) return;
+  if (!samples.length){ alert("学習サンプルを1件以上追加してください"); return; }
+  const problems = sampleProblems();
+  if (problems.length){ alert("⚠ " + problems.join("\n")); return; }
+  const t = sampleTotals();
+  if (t.unknown && !confirm(
+    "長さを取得できないサンプルが" + t.unknown +
+    "件あります。壊れたファイルだと学習に失敗します。このまま学習しますか？")) return;
+  if (t.payload > PAYLOAD_WARN_BYTES && !confirm(
+    "⚠ 送信サイズが約" + fmtBytes(t.payload) + "で10MiBを超えています。" +
+    "送信に失敗したり、モバイル回線で時間と通信量がかかったりする可能性があります。このまま学習しますか？")) return;
+  const epochs = epochsValue();
+  setEpochs(epochs);
+  const voiceName = $("voiceName").value.trim() ||
+    "学習済み声 " + new Date().toLocaleString("ja-JP");
+  if (!confirm("声「" + voiceName + "」を学習しますか？\nサンプル " + t.count +
+    "件・合計約" + fmtDurationJa(t.duration) + "・" + epochs + "エポック・送信サイズ約" +
+    fmtBytes(t.payload) + "\n学習中はRunPodの課金が発生します（数十分かかることがあります）。")) return;
+
+  showTrainError("");
+  $("trainResultBox").style.display = "none";
+  $("trainStartBtn").disabled = true;
+  $("trainStatusBox").style.display = "block";
+  $("trainStatusText").textContent = "サンプルを読み込み中…";
+  $("trainProgressBar").style.width = "5%";
+  $("trainElapsedVal").textContent = "0:00";
+  $("trainRemainVal").textContent = fmtTime(TRAIN_AUTO_CANCEL_MIN * 60);
+  trainSubmitting = true; trainCancelRequested = false;
+  trainJobStart = Date.now();
+  trainDeadlineCheckDone = true;
+  trainJobEndpoint = endpointId();
+  acquireWakeLock();
+  startTrainTimers();
+  updateTrainHint();
+  try{
+    const payloadSamples = [];
+    for (let i = 0; i < samples.length; i++){
+      if (trainCancelRequested) throw new Error("cancelled");
+      $("trainStatusText").textContent =
+        "サンプルを読み込み中…（" + (i + 1) + " / " + samples.length + "）";
+      payloadSamples.push({
+        audio_base64: await blobToBase64(samples[i].blob),
+        text: samples[i].text.trim()
+      });
+    }
+    if (trainCancelRequested) throw new Error("cancelled");
+    $("trainStatusText").textContent =
+      "ジョブを送信中…（約" + fmtBytes(t.payload) + " をアップロードしています）";
+    const input = {
+      mode: "tts_train",
+      samples: payloadSamples,
+      language: "ja",
+      epochs: epochs,
+      voice_name: voiceName,
+      save_to_volume: true
+    };
+    const r = await fetchJson(jobUrl("/run", trainJobEndpoint),
+      { method: "POST", headers: rpHeaders(), body: JSON.stringify({ input: input }) });
+    if (!r.ok || !r.data || !r.data.id)
+      throw new Error("送信失敗（HTTP " + r.status + "）: " + (r.text || "").slice(0, 500));
+    trainJob = r.data.id;
+    trainSubmitting = false;
+    saveActiveJob({ voiceName: voiceName, epochs: epochs,
+      sampleCount: t.count, totalSec: t.duration });
+    if (trainCancelRequested){ await cancelTrainJob(false); return; }
+    $("trainStatusText").textContent = "⏳ 学習ジョブを送信しました（数十分かかることがあります）…";
+    pollTrainStatus();
+  }catch(e){
+    const cancelled = e && e.message === "cancelled";
+    endTrainJobUI();
+    showTrainError(cancelled
+      ? "学習をキャンセルしました（送信前です）。"
+      : "⚠ 学習の開始に失敗しました。" + (e && e.message ? e.message : e));
+  }
+}
+$("trainStartBtn").addEventListener("click", startTraining);
+
+async function pollTrainStatus(){
+  clearTimeout(trainPollTimer);
+  if (!trainJob || trainPollInFlight) return;
+  trainPollInFlight = true;
+  try{
+    const r = await fetchJson(jobUrl("/status/" + trainJob, trainJobEndpoint), { headers: rpHeaders() });
+    const data = r.data;
+    if (data){
+      const st = data.status;
+      if (st === "IN_QUEUE"){ trainDeadlineCheckDone = true; $("trainStatusText").textContent = "⏳ キュー待ち（ワーカー起動中かも）…"; }
+      else if (st === "IN_PROGRESS"){ trainDeadlineCheckDone = true; $("trainStatusText").textContent = "🎓 声を学習中…（アプリを閉じても進みます）"; }
+      else if (st === "COMPLETED"){ trainPollInFlight = false; finishTrainJob(data); return; }
+      else if (st === "FAILED" || st === "CANCELLED" || st === "TIMED_OUT"){
+        endTrainJobUI();
+        showTrainError("⚠ " +
+          (st === "FAILED" ? "学習に失敗しました。" : "学習ジョブが終了しました（" + st + "）。") +
+          (data.error ? " " + data.error : ""));
+        fetchBalance();
+        trainPollInFlight = false;
+        return;
+      }
+    }
+  }catch(e){ /* 一時的な通信エラーは次のポーリングで回復を試みる */ }
+  trainPollInFlight = false;
+  if (trainJob) trainPollTimer = setTimeout(pollTrainStatus, 5000);
+}
+
+function fmtSizes(sizes){
+  if (sizes === null || sizes === undefined) return "";
+  if (typeof sizes === "number") return fmtBytes(sizes);
+  if (typeof sizes === "object"){
+    const parts = Object.keys(sizes)
+      .filter(k => isFinite(Number(sizes[k])))
+      .map(k => k + " " + fmtBytes(Number(sizes[k])));
+    return parts.join(" ／ ");
+  }
+  return String(sizes);
+}
+function finishTrainJob(data){
+  const saved = LS.get("activeJob", null) || {};
+  const out = data.output || {};
+  endTrainJobUI();
+  if (out.error){
+    showTrainError("⚠ 学習に失敗しました: " + out.error);
+    fetchBalance();
+    return;
+  }
+  const lines = ["✅ 学習が完了しました。"];
+  lines.push("名前: " + (out.name || saved.voiceName || "（不明）"));
+  if (out.voice_id) lines.push("voice_id: " + out.voice_id);
+  const meta = [];
+  if (out.epochs !== undefined) meta.push(out.epochs + "エポック");
+  if (out.num_samples !== undefined) meta.push("サンプル" + out.num_samples + "件");
+  if (out.total_audio_sec !== undefined) meta.push("音声合計 約" + fmtDurationJa(Number(out.total_audio_sec)));
+  if (out.duration_sec !== undefined) meta.push("学習時間 " + fmtDurationJa(Number(out.duration_sec)));
+  if (meta.length) lines.push(meta.join(" ／ "));
+  const sizes = fmtSizes(out.sizes);
+  if (sizes) lines.push("サイズ: " + sizes);
+  lines.push(out.saved ? "RunPod側（ネットワークボリューム）に保存済みです。下の一覧からテスト生成できます。"
+                       : "⚠ 保存済みフラグ（saved）が返っていません。一覧を取得して確認してください。");
+  if (Array.isArray(out.warnings) && out.warnings.length)
+    lines.push("警告:\n・" + out.warnings.join("\n・"));
+  const box = $("trainResultBox");
+  box.style.display = "block";
+  box.textContent = lines.join("\n");
+  beep();
+  fetchBalance();
+  fetchVoiceList(); // 学習済み一覧を自動で更新する
+  box.scrollIntoView({ behavior: "smooth" });
+}
+
+function resumeActiveJob(){
+  if (trainJob){ // このページで学習中: 復帰時に即確認＋Wake Lock再取得
+    acquireWakeLock();
+    pollTrainStatus();
+    return;
+  }
+  if (trainSubmitting) return;
+  const saved = LS.get("activeJob", null);
+  if (!saved || !saved.jobId) return;
+  if (!$("apiKey").value.trim()){
+    showTrainError("↩ 前回の学習ジョブが残っています。RunPod APIキーを入力すると続きを確認できます。");
+    return;
+  }
+  trainJobEndpoint = saved.endpoint || endpointId();
+  trainJob = saved.jobId;
+  trainJobStart = saved.startTime || Date.now();
+  $("trainStartBtn").disabled = true;
+  $("trainStatusBox").style.display = "block";
+  const elapsed = (Date.now() - trainJobStart) / 1000;
+  const deadlinePassed = elapsed >= TRAIN_AUTO_CANCEL_MIN * 60;
+  // 期限切れでもまず状態確認を優先する（完了済みなら結果を受け取る）
+  trainDeadlineCheckDone = !deadlinePassed;
+  $("trainStatusText").textContent = deadlinePassed
+    ? "↩ 前回の学習を確認中…（自動停止の期限を過ぎています。まだ実行中ならキャンセルします）"
+    : "↩ 前回の学習の続きを確認中…" +
+      (saved.voiceName ? "（「" + saved.voiceName + "」" +
+        (saved.epochs ? "・" + saved.epochs + "エポック" : "") + "）" : "");
+  acquireWakeLock();
+  startTrainTimers();
+  updateTrainHint();
+  pollTrainStatus();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") resumeActiveJob();
+});
+
+// ---------- 学習済みの声（一覧・削除・テスト生成） ----------
+let voices = [];
+let voiceListBusy = false;
+const testTexts = {};   // voice_id -> セリフ（一覧の再描画で消えないように保持）
+const testResults = {}; // voice_id -> {url, info, fileName}
+const testHandles = {}; // voice_id -> 実行中ジョブのhandle
+
+function showVoiceError(msg){
+  const box = $("voiceErrorBox");
+  box.style.display = msg ? "block" : "none";
+  box.textContent = msg || "";
+}
+function statusJa(st){
+  return st === "IN_QUEUE" ? "キュー待ち（ワーカー起動中かも）"
+    : st === "IN_PROGRESS" ? "実行中"
+    : st;
+}
+async function fetchVoiceList(){
+  if (voiceListBusy) return;
+  if (!requireApiKey()) return;
+  voiceListBusy = true;
+  $("voiceListBtn").disabled = true;
+  showVoiceError("");
+  $("voiceListWarn").style.display = "none";
+  $("voiceListInfo").textContent = "一覧を取得中…";
+  try{
+    const out = await runJob({ mode: "voice_list" }, {
+      timeoutMs: 5 * 60 * 1000,
+      onStatus: (st, sec) => {
+        $("voiceListInfo").textContent = "一覧を取得中…（" + statusJa(st) + "・" + fmtTime(sec) + "）";
+      }
+    });
+    voices = Array.isArray(out.voices) ? out.voices : [];
+    if (out.volume_available === false){
+      const w = $("voiceListWarn");
+      w.style.display = "block";
+      w.textContent = "⚠ ネットワークボリュームが使えない状態です（volume_available: false）。学習済みの声の保存・参照ができない可能性があります。エンドポイントにボリュームが接続されているか確認してください。";
+    }
+    renderVoices();
+    $("voiceListInfo").textContent = voices.length
+      ? "学習済みの声: " + voices.length + "件（" + new Date().toLocaleString("ja-JP") + " 取得）"
+      : "学習済みの声はまだありません。上のサンプルから学習してください。";
+    fetchBalance();
+  }catch(e){
+    $("voiceListInfo").textContent = "一覧の取得に失敗しました。";
+    showVoiceError("⚠ " + (e && e.message ? e.message : e));
+  }finally{
+    voiceListBusy = false;
+    $("voiceListBtn").disabled = false;
+  }
+}
+$("voiceListBtn").addEventListener("click", fetchVoiceList);
+
+function voiceMetaText(v){
+  const parts = [];
+  const created = fmtDateTime(v.created_at);
+  if (created) parts.push(created);
+  if (v.language) parts.push("言語: " + v.language);
+  if (v.epochs !== undefined && v.epochs !== null) parts.push(v.epochs + "エポック");
+  if (v.num_samples !== undefined && v.num_samples !== null) parts.push("サンプル" + v.num_samples + "件");
+  if (v.total_audio_sec !== undefined && v.total_audio_sec !== null)
+    parts.push("音声合計 約" + fmtDurationJa(Number(v.total_audio_sec)));
+  const sizes = fmtSizes(v.sizes);
+  if (sizes) parts.push(sizes);
+  return parts.join(" ／ ");
+}
+function renderVoices(){
+  const wrap = $("voiceList");
+  wrap.innerHTML = "";
+  voices.forEach(v => {
+    const voiceId = v.voice_id || "";
+    const div = document.createElement("div");
+    div.className = "voiceItem";
+
+    const head = document.createElement("div"); head.className = "head";
+    const title = document.createElement("span"); title.className = "t";
+    title.textContent = "🎓 " + (v.name || voiceId || "（名前なし）");
+    const deleteBtn = document.createElement("button");
+    deleteBtn.className = "btn-small btn-danger"; deleteBtn.textContent = "削除";
+    deleteBtn.addEventListener("click", () => deleteVoice(v, deleteBtn));
+    head.appendChild(title); head.appendChild(deleteBtn);
+    div.appendChild(head);
+
+    const sub = document.createElement("p"); sub.className = "s";
+    sub.textContent = voiceMetaText(v);
+    div.appendChild(sub);
+    if (voiceId){
+      const idLine = document.createElement("p"); idLine.className = "s";
+      idLine.textContent = "voice_id: " + voiceId;
+      div.appendChild(idLine);
+    }
+
+    const label = document.createElement("label");
+    label.textContent = "テスト生成のセリフ";
+    div.appendChild(label);
+    const textarea = document.createElement("textarea");
+    textarea.placeholder = "例：やっほー、元気にしてた？";
+    textarea.value = testTexts[voiceId] || "";
+    textarea.addEventListener("input", () => { testTexts[voiceId] = textarea.value; });
+    div.appendChild(textarea);
+
+    const actions = document.createElement("div"); actions.className = "actions";
+    const genBtn = document.createElement("button");
+    genBtn.textContent = "▶ テスト生成する";
+    const cancelBtn = document.createElement("button");
+    cancelBtn.className = "btn-danger"; cancelBtn.textContent = "■ キャンセル";
+    cancelBtn.style.display = "none";
+    actions.appendChild(genBtn); actions.appendChild(cancelBtn);
+    div.appendChild(actions);
+
+    const status = document.createElement("p"); status.className = "note";
+    div.appendChild(status);
+
+    const player = document.createElement("audio");
+    player.controls = true;
+    player.style.display = "none";
+    div.appendChild(player);
+    const resultInfo = document.createElement("p"); resultInfo.className = "note";
+    div.appendChild(resultInfo);
+    const dl = document.createElement("a");
+    dl.className = "btnLink"; dl.textContent = "⬇ wavをダウンロード";
+    dl.style.display = "none"; dl.style.width = "100%"; dl.style.marginTop = "6px";
+    div.appendChild(dl);
+
+    const savedResult = testResults[voiceId];
+    if (savedResult){
+      player.src = savedResult.url;
+      player.style.display = "block";
+      resultInfo.textContent = savedResult.info;
+      dl.href = savedResult.url;
+      dl.download = savedResult.fileName;
+      dl.style.display = "block";
+    }
+
+    genBtn.addEventListener("click", () =>
+      testGenerate(v, textarea, genBtn, cancelBtn, status, player, resultInfo, dl));
+    cancelBtn.addEventListener("click", () => {
+      const h = testHandles[voiceId];
+      if (h) h.cancelled = true;
+      status.textContent = "キャンセル中…";
+    });
+
+    wrap.appendChild(div);
+  });
+}
+
+async function deleteVoice(v, btn){
+  if (!requireApiKey()) return;
+  const name = v.name || v.voice_id;
+  if (!confirm("学習済みの声「" + name + "」をRunPod側から削除しますか？元に戻せません。")) return;
+  btn.disabled = true;
+  showVoiceError("");
+  $("voiceListInfo").textContent = "「" + name + "」を削除中…";
+  try{
+    const out = await runJob({ mode: "voice_delete", voice_id: v.voice_id }, {
+      timeoutMs: 5 * 60 * 1000,
+      onStatus: (st, sec) => {
+        $("voiceListInfo").textContent = "「" + name + "」を削除中…（" + statusJa(st) + "・" + fmtTime(sec) + "）";
+      }
+    });
+    if (out.deleted === false) throw new Error("削除できませんでした: " + JSON.stringify(out).slice(0, 300));
+    if (testResults[v.voice_id]) URL.revokeObjectURL(testResults[v.voice_id].url);
+    delete testResults[v.voice_id];
+    delete testTexts[v.voice_id];
+    $("voiceListInfo").textContent = "「" + name + "」を削除しました。一覧を更新します…";
+    fetchBalance();
+    await fetchVoiceList();
+  }catch(e){
+    btn.disabled = false;
+    $("voiceListInfo").textContent = "削除に失敗しました。";
+    showVoiceError("⚠ " + (e && e.message ? e.message : e));
+  }
+}
+
+async function testGenerate(v, textarea, genBtn, cancelBtn, status, player, resultInfo, dl){
+  const voiceId = v.voice_id;
+  if (testHandles[voiceId]) return;
+  if (!requireApiKey()) return;
+  const text = textarea.value.trim();
+  if (!text){ alert("テスト生成のセリフを入力してください"); textarea.focus(); return; }
+  testTexts[voiceId] = textarea.value;
+  const handle = { cancelled: false };
+  testHandles[voiceId] = handle;
+  genBtn.disabled = true;
+  cancelBtn.style.display = "block";
+  showVoiceError("");
+  status.textContent = "送信中…";
+  try{
+    const out = await runJob(
+      { mode: "tts_clone", voice_id: voiceId, text: text, language: "ja" },
+      { timeoutMs: 10 * 60 * 1000, handle: handle,
+        onStatus: (st, sec) => {
+          status.textContent = "生成中…（" + statusJa(st) + "・" + fmtTime(sec) + "）";
+        } });
+    if (!out.audio) throw new Error("音声データ（audio）が返ってきませんでした。出力キー: " + Object.keys(out).join(", "));
+    const blob = base64ToBlob(out.audio, "audio/wav");
+    if (testResults[voiceId]) URL.revokeObjectURL(testResults[voiceId].url);
+    const url = URL.createObjectURL(blob);
+    const infoParts = [];
+    if (out.duration_sec !== undefined) infoParts.push("約" + Number(out.duration_sec).toFixed(1) + "秒");
+    if (out.sample_rate) infoParts.push(out.sample_rate + "Hz");
+    infoParts.push(fmtBytes(blob.size));
+    const info = "生成完了（" + infoParts.join(" ／ ") + "）";
+    const safeName = String(v.name || voiceId || "voice").replace(/[\\/:*?"<>|]/g, "_");
+    const fileName = safeName + "-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".wav";
+    testResults[voiceId] = { url: url, info: info, fileName: fileName };
+    player.src = url;
+    player.style.display = "block";
+    resultInfo.textContent = info;
+    dl.href = url;
+    dl.download = fileName;
+    dl.style.display = "block";
+    status.textContent = "";
+    player.play().catch(() => {}); // 自動再生できない端末では手動で再生してもらう
+    fetchBalance();
+  }catch(e){
+    status.textContent = "";
+    showVoiceError("⚠ テスト生成に失敗しました: " + (e && e.message ? e.message : e));
+  }finally{
+    delete testHandles[voiceId];
+    genBtn.disabled = false;
+    cancelBtn.style.display = "none";
+  }
+}
+
+// ---------- 初期化 ----------
+loadSettings();
+initFx();
+fetchBalance();
+restoreSamples();
+resumeActiveJob();
+</script>
+</body>
+</html>
